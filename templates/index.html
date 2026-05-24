@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Math → LaTeX OCR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;800&display=swap" rel="stylesheet" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$','$'],['\\(','\\)']], displayMath: [['$$','$$'],['\\[','\\]']] },
+      options: { skipHtmlTags: ['script','noscript','style','textarea','pre'] },
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+
+  <style>
+    /* ── Dark theme (default) ── */
+    :root {
+      --bg:       #0a0a0f;
+      --surface:  #12121a;
+      --border:   #1e1e2e;
+      --accent:   #e8ff48;
+      --accent2:  #48ffcb;
+      --text:     #e8e8f0;
+      --muted:    #5a5a72;
+      --error:    #ff5c5c;
+      --success:  #48ffcb;
+      --radius:   12px;
+      --mono:     'Space Mono', monospace;
+      --display:  'Syne', sans-serif;
+    }
+
+    /* ── Light theme ── */
+    [data-theme="light"] {
+      --bg:      #f4f4f0;
+      --surface: #ffffff;
+      --border:  #d8d8cc;
+      --accent:  #5c6f00;
+      --accent2: #007a5c;
+      --text:    #1a1a2e;
+      --muted:   #888899;
+      --error:   #cc2222;
+      --success: #007a5c;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--display);
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background .3s, color .3s;
+    }
+
+    /* grid bg — dark only */
+    [data-theme="dark"] body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 40px 40px;
+      opacity: .35;
+    }
+
+    /* ── Top bar ── */
+    .topbar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+      display: flex; justify-content: flex-end; align-items: center;
+      padding: 14px 28px;
+      backdrop-filter: blur(12px);
+      background: color-mix(in srgb, var(--bg) 80%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .theme-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      width: 40px; height: 40px;
+      cursor: pointer;
+      font-size: 1.1rem;
+      display: flex; align-items: center; justify-content: center;
+      transition: border-color .2s, transform .2s;
+      color: var(--text);
+    }
+    .theme-btn:hover { border-color: var(--accent); transform: rotate(20deg); }
+
+    /* ── Page ── */
+    .page {
+      position: relative; z-index: 1;
+      max-width: 960px; margin: 0 auto;
+      padding: 100px 24px 80px;
+    }
+
+    /* ── Header ── */
+    .badge {
+      display: inline-block;
+      font-family: var(--mono); font-size: 11px;
+      letter-spacing: .12em; text-transform: uppercase;
+      color: var(--accent); border: 1px solid var(--accent);
+      border-radius: 4px; padding: 4px 10px; margin-bottom: 20px;
+    }
+
+    h1 {
+      font-size: clamp(2.4rem, 6vw, 4.2rem);
+      font-weight: 800; line-height: 1.05; letter-spacing: -.03em;
+    }
+    h1 span { color: var(--accent); }
+
+    .subtitle {
+      margin-top: 14px; color: var(--muted);
+      font-size: 1rem; font-family: var(--mono);
+      max-width: 500px; line-height: 1.6;
+    }
+
+    .pipeline {
+      display: flex; align-items: center; gap: 8px;
+      margin-top: 28px; flex-wrap: wrap;
+    }
+    .pipe-step {
+      font-family: var(--mono); font-size: 11px;
+      color: var(--muted); background: var(--surface);
+      border: 1px solid var(--border); border-radius: 4px; padding: 5px 10px;
+    }
+    .pipe-arrow { color: var(--muted); font-size: 12px; }
+
+    /* ── Clear button ── */
+    .clear-row {
+      display: flex; justify-content: flex-end;
+      margin-top: 40px; margin-bottom: -8px;
+    }
+    .btn-clear {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-family: var(--mono); font-size: .78rem;
+      padding: 6px 14px; border-radius: 6px;
+      cursor: pointer; transition: border-color .2s, color .2s;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .btn-clear:hover { border-color: var(--error); color: var(--error); }
+
+    /* ── Upload zone ── */
+    .upload-zone {
+      border: 2px dashed var(--border); border-radius: var(--radius);
+      padding: 48px 32px; text-align: center; cursor: pointer;
+      transition: border-color .2s, background .2s;
+      background: var(--surface); position: relative;
+      margin-top: 16px;
+    }
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 4%, transparent);
+    }
+    .upload-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer;
+      width: 100%; height: 100%;
+    }
+    .upload-icon { font-size: 3rem; margin-bottom: 12px; animation: float 3s ease-in-out infinite; }
+    @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+    .upload-label { font-size: 1rem; font-weight: 600; }
+    .upload-hint  { color: var(--muted); font-family: var(--mono); font-size: .8rem; margin-top: 6px; }
+
+    /* ── Images grid ── */
+    .images-grid {
+      display: none; gap: 16px; margin-top: 20px;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    }
+    .images-grid.visible { display: grid; }
+
+    .img-card {
+      border: 1px solid var(--border); border-radius: var(--radius);
+      overflow: hidden; background: var(--surface);
+      position: relative; transition: border-color .2s;
+    }
+    .img-card.success { border-color: var(--success); }
+    .img-card.fail    { border-color: var(--error); }
+
+    .img-card-header {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono); font-size: .72rem;
+      color: var(--muted);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+
+    .img-status {
+      font-size: 1rem; font-weight: bold;
+      display: none;
+    }
+    .img-status.success { display: inline; color: var(--success); }
+    .img-status.fail    { display: inline; color: var(--error); }
+
+    .img-remove {
+      background: none; border: none; cursor: pointer;
+      color: var(--muted); font-size: 1rem; line-height: 1;
+      padding: 2px 4px; border-radius: 4px;
+      transition: color .15s, background .15s;
+    }
+    .img-remove:hover { color: var(--error); background: color-mix(in srgb, var(--error) 12%, transparent); }
+
+    .img-card img {
+      display: block; width: 100%; max-height: 200px;
+      object-fit: contain; padding: 12px;
+    }
+
+    /* add more button */
+    .btn-add-more {
+      border: 2px dashed var(--border); border-radius: var(--radius);
+      background: var(--surface); cursor: pointer;
+      display: none; align-items: center; justify-content: center;
+      flex-direction: column; gap: 8px;
+      min-height: 120px; color: var(--muted);
+      font-family: var(--mono); font-size: .8rem;
+      transition: border-color .2s, color .2s;
+      position: relative;
+    }
+    .btn-add-more.visible { display: flex; }
+    .btn-add-more:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-add-more input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .btn-add-more .plus { font-size: 2rem; line-height: 1; }
+
+    /* ── Extract button ── */
+    .btn-extract {
+      display: block; width: 100%; margin-top: 20px;
+      padding: 16px; background: var(--accent); color: #000;
+      font-family: var(--mono); font-size: .9rem; font-weight: 700;
+      letter-spacing: .08em; text-transform: uppercase;
+      border: none; border-radius: var(--radius);
+      cursor: pointer; transition: transform .15s, box-shadow .15s;
+    }
+    .btn-extract:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px color-mix(in srgb, var(--accent) 35%, transparent);
+    }
+    .btn-extract:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-extract .spinner {
+      display: none; width: 18px; height: 18px;
+      border: 2px solid #000; border-top-color: transparent;
+      border-radius: 50%; animation: spin .7s linear infinite; margin: 0 auto;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .btn-extract.loading .btn-text { display: none; }
+    .btn-extract.loading .spinner  { display: block; }
+
+    /* ── Results ── */
+    .results-section { margin-top: 32px; display: flex; flex-direction: column; gap: 20px; }
+
+    .result-card {
+      border: 1px solid var(--border); border-radius: var(--radius);
+      overflow: hidden; background: var(--surface);
+      animation: slideUp .35s ease;
+    }
+    @keyframes slideUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+
+    .result-img-thumb {
+      width: 48px; height: 36px; object-fit: contain;
+      border-radius: 4px; border: 1px solid var(--border);
+    }
+
+    .result-header {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 10px;
+      font-family: var(--mono); font-size: .75rem; color: var(--muted);
+    }
+    .result-filename { color: var(--text); flex: 1; }
+
+    .result-tab-bar { display: flex; border-bottom: 1px solid var(--border); }
+    .result-tab {
+      padding: 10px 18px; font-family: var(--mono); font-size: .8rem;
+      cursor: pointer; color: var(--muted);
+      border-bottom: 2px solid transparent;
+      transition: color .15s, border-color .15s;
+    }
+    .result-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .tab-pane { display: none; padding: 18px; }
+    .tab-pane.active { display: block; }
+
+    .code-block {
+      position: relative; background: color-mix(in srgb, var(--bg) 80%, transparent);
+      border: 1px solid var(--border); border-radius: 8px; padding: 14px;
+    }
+    .code-block code {
+      font-family: var(--mono); font-size: .85rem; color: var(--accent2);
+      white-space: pre-wrap; word-break: break-all; display: block;
+    }
+    .copy-btn {
+      position: absolute; top: 10px; right: 10px;
+      background: var(--border); border: none; color: var(--text);
+      font-family: var(--mono); font-size: .72rem;
+      padding: 4px 10px; border-radius: 4px; cursor: pointer;
+      transition: background .15s;
+    }
+    .copy-btn:hover { background: var(--accent); color: #000; }
+
+    .render-pane { min-height: 80px; text-align: center; font-size: 1.4rem; line-height: 2; }
+
+    .meta-bar {
+      padding: 8px 16px; border-top: 1px solid var(--border);
+      display: flex; gap: 20px;
+      font-family: var(--mono); font-size: .72rem; color: var(--muted);
+    }
+    .meta-bar b { color: var(--accent); }
+
+    /* ── Divider / footer ── */
+    .divider { height: 1px; background: var(--border); margin: 40px 0; }
+    footer { text-align: center; font-family: var(--mono); font-size: .75rem; color: var(--muted); }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed; bottom: 28px; left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--error); color: #fff;
+      font-family: var(--mono); font-size: .85rem;
+      padding: 12px 24px; border-radius: 8px;
+      transition: transform .3s; z-index: 99;
+      max-width: 90vw; text-align: center;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+<!-- Top bar with theme toggle -->
+<div class="topbar">
+  <button class="theme-btn" id="themeBtn" title="Toggle theme">🌙</button>
+</div>
+
+<div class="page">
+
+  <!-- Header -->
+  <header style="margin-bottom:40px">
+    <div class="badge">v2.0 · FastAPI + Pix2Tex + OpenCV</div>
+    <h1>Math Image<br />→ <span>LaTeX</span> OCR</h1>
+    <p class="subtitle">Upload photos of math expressions — get clean LaTeX back in seconds.</p>
+    <div class="pipeline">
+      <span class="pipe-step">Image Upload</span>
+      <span class="pipe-arrow">→</span>
+      <span class="pipe-step">OpenCV Preprocess</span>
+      <span class="pipe-arrow">→</span>
+      <span class="pipe-step">Pix2Tex Model</span>
+      <span class="pipe-arrow">→</span>
+      <span class="pipe-step">LaTeX Output</span>
+    </div>
+  </header>
+
+  <!-- Clear button row -->
+  <div class="clear-row">
+    <button class="btn-clear" id="clearBtn">
+      <span>🕳</span> Clear all
+    </button>
+  </div>
+
+  <!-- Upload zone -->
+  <div class="upload-zone" id="dropZone">
+    <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp" multiple />
+    <div class="upload-icon">∫</div>
+    <div class="upload-label">Drop your math image(s) here</div>
+    <div class="upload-hint">PNG · JPEG · WEBP — max 10 MB each · multiple allowed</div>
+  </div>
+
+  <!-- Images grid -->
+  <div class="images-grid" id="imagesGrid"></div>
+
+  <!-- Add more button (shown after first upload) -->
+  <div class="btn-add-more" id="addMoreBtn">
+    <input type="file" id="addMoreInput" accept="image/png,image/jpeg,image/webp" multiple />
+    <span class="plus">+</span>
+    <span>Add more images</span>
+  </div>
+
+  <!-- Extract -->
+  <button class="btn-extract" id="extractBtn" disabled>
+    <span class="btn-text">Extract LaTeX</span>
+    <div class="spinner"></div>
+  </button>
+
+  <!-- Results -->
+  <div class="results-section" id="resultsSection"></div>
+
+  <div class="divider"></div>
+  <footer>Math LaTeX OCR · image → preprocess → model → LaTeX</footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ── Theme toggle ───────────────────────────────────────────
+  const html     = document.documentElement;
+  const themeBtn = document.getElementById('themeBtn');
+
+  function setTheme(t) {
+    html.setAttribute('data-theme', t);
+    themeBtn.textContent = t === 'dark' ? '🌙' : '☀️';
+    localStorage.setItem('theme', t);
+  }
+  setTheme(localStorage.getItem('theme') || 'dark');
+  themeBtn.addEventListener('click', () =>
+    setTheme(html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark')
+  );
+
+  // ── State ──────────────────────────────────────────────────
+  let files = []; // { id, file, objectUrl, status: null|'ok'|'fail' }
+  let idSeq = 0;
+
+  const dropZone      = document.getElementById('dropZone');
+  const fileInput     = document.getElementById('fileInput');
+  const imagesGrid    = document.getElementById('imagesGrid');
+  const addMoreBtn    = document.getElementById('addMoreBtn');
+  const addMoreInput  = document.getElementById('addMoreInput');
+  const extractBtn    = document.getElementById('extractBtn');
+  const resultsSection= document.getElementById('resultsSection');
+  const clearBtn      = document.getElementById('clearBtn');
+
+  // ── Drag & drop ────────────────────────────────────────────
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('dragover');
+    addFiles([...e.dataTransfer.files]);
+  });
+  fileInput.addEventListener('change', () => { addFiles([...fileInput.files]); fileInput.value=''; });
+  addMoreInput.addEventListener('change', () => { addFiles([...addMoreInput.files]); addMoreInput.value=''; });
+
+  function addFiles(newFiles) {
+    newFiles.forEach(f => {
+      if (!f.type.startsWith('image/')) { showToast(`${f.name}: not an image`); return; }
+      if (f.size > 10*1024*1024)        { showToast(`${f.name}: too large (max 10 MB)`); return; }
+      files.push({ id: ++idSeq, file: f, objectUrl: URL.createObjectURL(f), status: null });
+    });
+    renderGrid();
+  }
+
+  function removeFile(id) {
+    const idx = files.findIndex(f => f.id === id);
+    if (idx !== -1) { URL.revokeObjectURL(files[idx].objectUrl); files.splice(idx,1); }
+    renderGrid();
+  }
+
+  function renderGrid() {
+    imagesGrid.innerHTML = '';
+    if (files.length === 0) {
+      imagesGrid.classList.remove('visible');
+      addMoreBtn.classList.remove('visible');
+      extractBtn.disabled = true;
+      return;
+    }
+
+    imagesGrid.classList.add('visible');
+    addMoreBtn.classList.add('visible');
+    extractBtn.disabled = false;
+
+    files.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'img-card' + (item.status === 'ok' ? ' success' : item.status === 'fail' ? ' fail' : '');
+      card.dataset.id = item.id;
+
+      const statusIcon = item.status === 'ok'   ? '<span class="img-status success">✓</span>'
+                       : item.status === 'fail'  ? '<span class="img-status fail">✗</span>'
+                       : '';
+
+      card.innerHTML = `
+        <div class="img-card-header">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px">${item.file.name}</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            ${statusIcon}
+            <button class="img-remove" data-id="${item.id}" title="Remove">✕</button>
+          </div>
+        </div>
+        <img src="${item.objectUrl}" alt="${item.file.name}" />
+      `;
+      imagesGrid.appendChild(card);
+    });
+
+    // Remove listeners
+    imagesGrid.querySelectorAll('.img-remove').forEach(btn => {
+      btn.addEventListener('click', () => removeFile(+btn.dataset.id));
+    });
+  }
+
+  // ── Clear all ──────────────────────────────────────────────
+  clearBtn.addEventListener('click', () => {
+    files.forEach(f => URL.revokeObjectURL(f.objectUrl));
+    files = [];
+    resultsSection.innerHTML = '';
+    renderGrid();
+  });
+
+  // ── Extract ────────────────────────────────────────────────
+  extractBtn.addEventListener('click', async () => {
+    if (!files.length) return;
+
+    extractBtn.classList.add('loading');
+    extractBtn.disabled = true;
+    resultsSection.innerHTML = '';
+
+    // Reset statuses
+    files.forEach(f => f.status = null);
+    renderGrid();
+
+    for (const item of files) {
+      const fd = new FormData();
+      fd.append('file', item.file);
+
+      try {
+        const res  = await fetch('/ocr', { method: 'POST', body: fd });
+        const data = await res.json();
+
+        if (!res.ok) {
+          item.status = 'fail';
+          appendResult(item, null, null, data.detail || 'Error');
+        } else {
+          item.status = 'ok';
+          appendResult(item, data.latex, data.processing_time_ms, null);
+        }
+      } catch {
+        item.status = 'fail';
+        appendResult(item, null, null, 'Network error');
+      }
+
+      renderGrid(); // update status icons
+    }
+
+    extractBtn.classList.remove('loading');
+    extractBtn.disabled = false;
+  });
+
+  // ── Build result card ──────────────────────────────────────
+  function appendResult(item, latex, ms, errMsg) {
+    const card = document.createElement('div');
+    card.className = 'result-card';
+
+    if (errMsg) {
+      card.innerHTML = `
+        <div class="result-header">
+          <img class="result-img-thumb" src="${item.objectUrl}" />
+          <span class="result-filename">${item.file.name}</span>
+          <span style="color:var(--error);font-family:var(--mono);font-size:.75rem">✗ ${errMsg}</span>
+        </div>`;
+    } else {
+      const uid = 'r' + item.id;
+      card.innerHTML = `
+        <div class="result-header">
+          <img class="result-img-thumb" src="${item.objectUrl}" />
+          <span class="result-filename">${item.file.name}</span>
+          <span style="color:var(--success)">✓</span>
+        </div>
+        <div class="result-tab-bar">
+          <div class="result-tab active" data-uid="${uid}" data-tab="code">LaTeX Code</div>
+          <div class="result-tab"        data-uid="${uid}" data-tab="render">Rendered</div>
+        </div>
+        <div class="tab-pane active" id="${uid}-code-pane">
+          <div class="code-block">
+            <button class="copy-btn" data-uid="${uid}">Copy</button>
+            <code id="${uid}-code">${escHtml(latex)}</code>
+          </div>
+        </div>
+        <div class="tab-pane render-pane" id="${uid}-render-pane">
+          <div id="${uid}-math">\\[${latex}\\]</div>
+        </div>
+        <div class="meta-bar">
+          <span>Time: <b>${ms}</b> ms</span>
+          <span>Chars: <b>${latex.length}</b></span>
+        </div>`;
+    }
+
+    resultsSection.appendChild(card);
+
+    if (!errMsg) {
+      const uid = 'r' + item.id;
+
+      // Tabs
+      card.querySelectorAll('.result-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          card.querySelectorAll('.result-tab').forEach(t => t.classList.remove('active'));
+          card.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+          tab.classList.add('active');
+          document.getElementById(`${uid}-${tab.dataset.tab}-pane`).classList.add('active');
+        });
+      });
+
+      // Copy
+      card.querySelector('.copy-btn').addEventListener('click', function() {
+        navigator.clipboard.writeText(document.getElementById(`${uid}-code`).textContent).then(() => {
+          this.textContent = 'Copied!';
+          setTimeout(() => this.textContent = 'Copy', 1800);
+        });
+      });
+
+      // MathJax render
+      if (window.MathJax) MathJax.typesetPromise([document.getElementById(`${uid}-math`)]);
+    }
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // ── Toast ──────────────────────────────────────────────────
+  let toastTimer;
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+  }
+</script>
+</body>
+</html>
